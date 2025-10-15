@@ -1,201 +1,265 @@
-# Parler-TTS
+# Indic Parler-TTS API
 
-Parler-TTS is a lightweight text-to-speech (TTS) model that can generate high-quality, natural sounding speech in the style of a given speaker (gender, pitch, speaking style, etc). It is a reproduction of work from the paper [Natural language guidance of high-fidelity text-to-speech with synthetic annotations](https://www.text-description-to-speech.com) by Dan Lyth and Simon King, from Stability AI and Edinburgh University respectively.
+This project provides a FastAPI interface for Indic Parler-TTS, a multilingual text-to-speech model that supports 21 Indian languages and English. The API allows you to generate natural-sounding speech from text in various Indian languages.
 
-Contrarily to other TTS models, Parler-TTS is a **fully open-source** release. All of the datasets, pre-processing, training code and weights are released publicly under permissive license, enabling the community to build on our work and develop their own powerful TTS models.
+## Features
 
-This repository contains the inference and training code for Parler-TTS. It is designed to accompany the [Data-Speech](https://github.com/huggingface/dataspeech) repository for dataset annotation.
-
-> [!IMPORTANT]
-> **08/08/2024:** We are proud to release two new Parler-TTS checkpoints:
-> 1. [Parler-TTS Mini](https://huggingface.co/parler-tts/parler-tts-mini-v1), an 880M parameter model.
-> 2. [Parler-TTS Large](https://huggingface.co/parler-tts/parler-tts-large-v1), a 2.3B parameter model.
->
-> These checkpoints have been trained on 45k hours of audiobook data.
->
-> In addition, the code is optimized for much faster generation: we've added SDPA and Flash Attention 2 compatibility, as well as the ability to compile the model.
-
-## 📖 Quick Index
-* [Installation](#installation)
-* [Usage](#usage)
-  - [🎲 Using a random voice](#-random-voice)
-  - [🎯 Using a specific speaker](#-using-a-specific-speaker)
-* [Training](#training)
-* [Demo](https://huggingface.co/spaces/parler-tts/parler_tts)
-* [Model weights and datasets](https://huggingface.co/parler-tts)
-* [Optimizing inference](#-optimizing-inference-speed)
+- Supports 21 languages: Assamese, Bengali, Bodo, Dogri, English, Gujarati, Hindi, Kannada, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Sanskrit, Santali, Sindhi, Tamil, Telugu, and Urdu
+- 69 unique voices across languages
+- Full control over voice characteristics (pitch, speed, tone, etc.)
+- Support for emotion-specific prompts in 10 languages
+- 44.1 kHz output sampling rate (native to the model)
 
 ## Installation
 
-Parler-TTS has light-weight dependencies and can be installed in one line:
-
-```sh
-pip install git+https://github.com/huggingface/parler-tts.git
+1. Install the required dependencies:
+```bash
+pip install -r requirements.txt
 ```
 
-Apple Silicon users will need to run a follow-up command to make use the nightly PyTorch (2.4) build for bfloat16 support:
+## Running the API
 
-```sh
-pip3 install --pre torch torchaudio --index-url https://download.pytorch.org/whl/nightly/cpu
+1. Start the API server:
+```bash
+python run_server.py
 ```
 
-## Usage
+The API will be available at `http://localhost:8000`.
 
-> [!TIP]
-> You can directly try it out in an interactive demo [here](https://huggingface.co/spaces/parler-tts/parler_tts)!
+## API Usage
 
-Using Parler-TTS is as simple as "bonjour". Simply install the library once:
+### Generate Speech
+- **Endpoint**: `POST /tts`
+- **Description**: Generate speech from text using the Indic Parler-TTS model
 
-```sh
-pip install git+https://github.com/huggingface/parler-tts.git
+**Request Body**:
+- `prompt` (string, required): The text to convert to speech
+- `description` (string, optional): A detailed description of how the speech should sound (default: "A female speaker delivers a slightly expressive and animated speech with a moderate speed and pitch...")
+
+**Example Request**:
+```bash
+curl -X POST "http://localhost:8000/tts" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Hello, how are you doing today?",
+    "description": "A female speaker with a British accent delivers a slightly expressive and animated speech with a moderate speed and pitch. The recording is of very high quality, with the speaker'\''s voice sounding clear and very close up."
+  }' -o english_output.wav
 ```
 
-### 🎲 Random voice
-
-
-**Parler-TTS** has been trained to generate speech with features that can be controlled with a simple text prompt, for example:
-
-```py
-import torch
-from parler_tts import ParlerTTSForConditionalGeneration
-from transformers import AutoTokenizer
-import soundfile as sf
-
-device = "cuda:0" if torch.cuda.is_available() else "cpu"
-
-model = ParlerTTSForConditionalGeneration.from_pretrained("parler-tts/parler-tts-mini-v1").to(device)
-tokenizer = AutoTokenizer.from_pretrained("parler-tts/parler-tts-mini-v1")
-
-prompt = "Hey, how are you doing today?"
-description = "A female speaker delivers a slightly expressive and animated speech with a moderate speed and pitch. The recording is of very high quality, with the speaker's voice sounding clear and very close up."
-
-input_ids = tokenizer(description, return_tensors="pt").input_ids.to(device)
-prompt_input_ids = tokenizer(prompt, return_tensors="pt").input_ids.to(device)
-
-generation = model.generate(input_ids=input_ids, prompt_input_ids=prompt_input_ids)
-audio_arr = generation.cpu().numpy().squeeze()
-sf.write("parler_tts_out.wav", audio_arr, model.config.sampling_rate)
+**Hindi Example**:
+```bash
+curl -X POST "http://localhost:8000/tts" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "नमस्ते, आप कैसे हैं?",
+    "description": "A female speaker delivers a slightly expressive and animated speech with a moderate speed and pitch. The recording is of very high quality, with the speaker'\''s voice sounding clear and very close up."
+  }' -o hindi_output.wav
 ```
 
-### 🎯 Using a specific speaker
-
-To ensure speaker consistency across generations, this checkpoint was also trained on 34 speakers, characterized by name. The full list of available speakers includes:
-Laura, Gary, Jon, Lea, Karen, Rick, Brenda, David, Eileen, Jordan, Mike, Yann, Joy, James, Eric, Lauren, Rose, Will, Jason, Aaron, Naomie, Alisa, Patrick, Jerry, Tina, Jenna, Bill, Tom, Carol, Barbara, Rebecca, Anna, Bruce, Emily.
-
-To take advantage of this, simply adapt your text description to specify which speaker to use: `Jon's voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise.`
-
-You can replace "Jon" with any of the names from the list above to utilize different speaker characteristics. Each speaker has unique vocal qualities that can be leveraged to suit your specific needs. For more detailed information on speaker performance with voice consistency, please refer [inference guide](INFERENCE.md#speaker-consistency).
-
-```py
-import torch
-from parler_tts import ParlerTTSForConditionalGeneration
-from transformers import AutoTokenizer
-import soundfile as sf
-
-device = "cuda:0" if torch.cuda.is_available() else "cpu"
-
-model = ParlerTTSForConditionalGeneration.from_pretrained("parler-tts/parler-tts-mini-v1").to(device)
-tokenizer = AutoTokenizer.from_pretrained("parler-tts/parler-tts-mini-v1")
-
-prompt = "Hey, how are you doing today?"
-description = "Jon's voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise."
-
-input_ids = tokenizer(description, return_tensors="pt").input_ids.to(device)
-prompt_input_ids = tokenizer(prompt, return_tensors="pt").input_ids.to(device)
-
-generation = model.generate(input_ids=input_ids, prompt_input_ids=prompt_input_ids)
-audio_arr = generation.cpu().numpy().squeeze()
-sf.write("parler_tts_out.wav", audio_arr, model.config.sampling_rate)
+**Specific Speaker Example**:
+```bash
+curl -X POST "http://localhost:8000/tts" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "नमस्कार, आप कैसी हैं?",
+    "description": "Divya'\''s voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise."
+  }' -o hindi_specific_speaker.wav
 ```
 
-**Tips**:
-* Include the term "very clear audio" to generate the highest quality audio, and "very noisy audio" for high levels of background noise
-* Punctuation can be used to control the prosody of the generations, e.g. use commas to add small breaks in speech
-* The remaining speech features (gender, speaking rate, pitch and reverberation) can be controlled directly through the prompt
-
-### ✨ Optimizing Inference Speed
-
-We've set up an [inference guide](INFERENCE.md) to make generation faster. Think SDPA, torch.compile and streaming!
-
-
-https://github.com/huggingface/parler-tts/assets/52246514/251e2488-fe6e-42c1-81cd-814c5b7795b0
-
-## Training
-
-<a target="_blank" href="https://github.com/ylacombe/scripts_and_notebooks/blob/main/Finetuning_Parler_TTS_v1_on_a_single_speaker_dataset.ipynb"> 
-  <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/> 
-</a>
-
-The [training folder](/training/) contains all the information to train or fine-tune your own Parler-TTS model. It consists of:
-- [1. An introduction to the Parler-TTS architecture](/training/README.md#1-architecture)
-- [2. The first steps to get started](/training/README.md#2-getting-started)
-- [3. A training guide](/training/README.md#3-training)
-
-> [!IMPORTANT]
-> **TL;DR:** After having followed the [installation steps](/training/README.md#requirements), you can reproduce the Parler-TTS Mini v1 training recipe with the following command line:
-
-```sh
-accelerate launch ./training/run_parler_tts_training.py ./helpers/training_configs/starting_point_v1.json
+**Tamil Example**:
+```bash
+curl -X POST "http://localhost:8000/tts" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "ஹலோ, நீங்கள் இன்று எப்படி இருக்கிறீர்கள்?",
+    "description": "A female speaker with a soft and gentle tone speaks in a moderate pace. The recording is very clear with no background noise."
+  }' -o tamil_output.wav
 ```
 
-> [!IMPORTANT]
-> You can also follow [this fine-tuning guide](https://github.com/ylacombe/scripts_and_notebooks/blob/main/Finetuning_Parler_TTS_v1_on_a_single_speaker_dataset.ipynb) on a mono-speaker dataset example.
+**Response**:
+- Direct WAV audio file (Content-Type: audio/wav)
 
-## Acknowledgements
+### Get Supported Languages
+- **Endpoint**: `GET /languages`
+- **Description**: Get information about all supported languages and their recommended voices
 
-This library builds on top of a number of open-source giants, to whom we'd like to extend our warmest thanks for providing these tools!
+### Health Check
+- **Endpoint**: `GET /`
+- **Description**: Check if the API is running correctly
 
-Special thanks to:
-- Dan Lyth and Simon King, from Stability AI and Edinburgh University respectively, for publishing such a promising and clear research paper: [Natural language guidance of high-fidelity text-to-speech with synthetic annotations](https://arxiv.org/abs/2402.01912).
-- the many libraries used, namely [🤗 datasets](https://huggingface.co/docs/datasets/v2.17.0/en/index), [🤗 accelerate](https://huggingface.co/docs/accelerate/en/index), [jiwer](https://github.com/jitsi/jiwer), [wandb](https://wandb.ai/), and [🤗 transformers](https://huggingface.co/docs/transformers/index).
-- Descript for the [DAC codec model](https://github.com/descriptinc/descript-audio-codec)
-- Hugging Face 🤗 for providing compute resources and time to explore!
+## Testing the API
 
-
-## Citation
-
-If you found this repository useful, please consider citing this work and also the original Stability AI paper:
-
-```
-@misc{lacombe-etal-2024-parler-tts,
-  author = {Yoach Lacombe and Vaibhav Srivastav and Sanchit Gandhi},
-  title = {Parler-TTS},
-  year = {2024},
-  publisher = {GitHub},
-  journal = {GitHub repository},
-  howpublished = {\url{https://github.com/huggingface/parler-tts}}
-}
+1. Start the API server (see above)
+2. Use the test script to verify functionality:
+```bash
+python test_api.py
 ```
 
-```
-@misc{lyth2024natural,
-      title={Natural language guidance of high-fidelity text-to-speech with synthetic annotations},
-      author={Dan Lyth and Simon King},
-      year={2024},
-      eprint={2402.01912},
-      archivePrefix={arXiv},
-      primaryClass={cs.SD}
-}
-```
+This will create several audio files in the working directory:
+- `english_output.wav` - English speech sample
+- `hindi_output.wav` - Hindi speech sample
+- `tamil_output.wav` - Tamil speech sample
+- `hindi_specific_speaker.wav` - Hindi with specific speaker
 
-## Contribution
+## Language-Specific Voices
 
-Contributions are welcome, as the project offers many possibilities for improvement and exploration.
+### Assamese
+- Available Speakers: Amit, Sita, Poonam, Rakesh
+- Recommended: Amit, Sita
 
-Namely, we're looking at ways to improve both quality and speed:
-- Datasets:
-    - Train on more data
-    - Add more features such as accents
-- Training:
-    - Add PEFT compatibility to do Lora fine-tuning.
-    - Add possibility to train without description column.
-    - Add notebook training.
-    - Explore multilingual training.
-    - Explore mono-speaker finetuning.
-    - Explore more architectures.
-- Optimization:
-    - Compilation and static cache
-    - Support to FA2 and SDPA
-- Evaluation:
-    - Add more evaluation metrics
+### Bengali
+- Available Speakers: Arjun, Aditi, Tapan, Rashmi, Arnav, Riya
+- Recommended: Arjun, Aditi
 
+### Bodo
+- Available Speakers: Bikram, Maya, Kalpana
+- Recommended: Bikram, Maya
+
+### Dogri
+- Available Speakers: Karan
+- Recommended: Karan
+
+### English
+- Available Speakers: Thoma, Mary, Swapna, Dinesh, Meera, Jatin, Aakash, Sneha, Kabir, Tisha, Chingkhei, Thoiba, Priya, Tarun, Gauri, Nisha, Raghav, Kavya, Ravi, Vikas, Riya
+- Recommended: Thoma, Mary
+
+### Gujarati
+- Available Speakers: Yash, Neha
+- Recommended: Yash, Neha
+
+### Hindi
+- Available Speakers: Rohit, Divya, Aman, Rani
+- Recommended: Rohit, Divya
+
+### Kannada
+- Available Speakers: Suresh, Anu, Chetan, Vidya
+- Recommended: Suresh, Anu
+
+### Malayalam
+- Available Speakers: Anjali, Anju, Harish
+- Recommended: Anjali, Harish
+
+### Manipuri
+- Available Speakers: Laishram, Ranjit
+- Recommended: Laishram, Ranjit
+
+### Marathi
+- Available Speakers: Sanjay, Sunita, Nikhil, Radha, Varun, Isha
+- Recommended: Sanjay, Sunita
+
+### Nepali
+- Available Speakers: Amrita
+- Recommended: Amrita
+
+### Odia
+- Available Speakers: Manas, Debjani
+- Recommended: Manas, Debjani
+
+### Sanskrit
+- Available Speakers: Aryan
+- Recommended: Aryan
+
+### Tamil
+- Available Speakers: Kavitha, Jaya
+- Recommended: Jaya
+
+### Telugu
+- Available Speakers: Prakash, Lalitha, Kiran
+- Recommended: Prakash, Lalitha
+
+## Using Specific Speakers
+
+To ensure speaker consistency across generations, Indic Parler-TTS has been trained on predetermined speakers for each language. To use a specific speaker, adapt your description to reference the speaker by name.
+
+### How to Use Specific Speakers
+Simply include the speaker's name in your description field:
+- Example: `"Divya's voice is monotone yet slightly fast in delivery, with a very close recording that almost has no background noise."`
+
+### Tips for Using Specific Speakers
+- Use speaker names for consistent voice characteristics
+- You can combine speaker names with other voice features (pitch, speed, tone, etc.)
+- For best results, use the recommended speakers for each language
+
+## Customizing Speech Output
+
+Indic Parler-TTS offers precise control over various speech characteristics using the description field:
+
+### Background Noise
+- Use "very clear audio" for highest quality
+- Use "very noisy audio" for high background noise levels
+
+### Reverberation
+- Controls the perceived distance of the voice (close to distant sounding)
+
+### Expressivity
+- From monotone to highly expressive
+- Use terms like "slightly expressive", "animated", or "monotone"
+
+### Pitch
+- Specify as "high-pitched", "low-pitched", or "moderate pitch"
+
+### Speaking Rate
+- From "slow" to "fast-paced"
+
+### Voice Quality
+- From "basic" to "refined" voice quality
+
+### Accent Control
+- Specify accents like "British accent", "American accent", etc.
+- Example: "A male British speaker"
+
+## Emotion Support
+
+The following languages officially support emotion-specific prompts:
+- Assamese
+- Bengali
+- Bodo
+- Dogri
+- Kannada
+- Malayalam
+- Marathi
+- Sanskrit
+- Nepali
+- Tamil
+
+Available emotions include: Command, Anger, Narration, Conversation, Disgust, Fear, Happy, Neutral, Proper Noun, News, Sad, and Surprise.
+
+## Speaker Examples
+
+Here are examples of how to use descriptions for specific speakers:
+
+### Aditi - Slightly High-Pitched, Expressive Tone:
+`"Aditi speaks with a slightly higher pitch in a close-sounding environment. Her voice is clear, with subtle emotional depth and a normal pace, all captured in high-quality recording."`
+
+### Sita - Rapid, Slightly Monotone:
+`"Sita speaks at a fast pace with a slightly low-pitched voice, captured clearly in a close-sounding environment with excellent recording quality."`
+
+### Tapan - Male, Moderate Pace, Slightly Monotone:
+`"Tapan speaks at a moderate pace with a slightly monotone tone. The recording is clear, with a close sound and only minimal ambient noise."`
+
+### Sunita - High-Pitched, Happy Tone:
+`"Sunita speaks with a high pitch in a close environment. Her voice is clear, with slight dynamic changes, and the recording is of excellent quality."`
+
+### Karan - High-Pitched, Positive Tone:
+`"Karan's high-pitched, engaging voice is captured in a clear, close-sounding recording. His slightly slower delivery conveys a positive tone."`
+
+### Amrita - High-Pitched, Flat Tone:
+`"Amrita speaks with a high pitch at a slow pace. Her voice is clear, with excellent recording quality and only moderate background noise."`
+
+### Young Male Speaker, American Accent:
+`"A young male speaker with a high-pitched American accent delivers speech at a slightly fast pace in a clear, close-sounding recording."`
+
+### Bikram - High-Pitched, Urgent Tone:
+`"Bikram speaks with a higher pitch and fast pace, conveying urgency. The recording is clear and intimate, with great emotional depth."`
+
+### Anjali - High-Pitched, Neutral Tone:
+`"Anjali speaks with a high pitch at a normal pace in a clear, close-sounding environment. Her neutral tone is captured with excellent audio quality."`
+
+## Model Information
+
+- Model: Indic Parler-TTS (fine-tuned from Indic Parler-TTS Pretrained)
+- Architecture: Based on Parler-TTS with enhancements for multilingual support
+- Training Data: 1,806 hours of multilingual Indic and English dataset
+- Languages: 21 officially supported languages
+- Voices: 69 unique voices across languages
+- Output Sampling Rate: 44.1 kHz (native to the model)

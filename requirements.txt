@@ -1,0 +1,9 @@
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+transformers==4.46.1
+parler-tts
+torch>=2.0
+soundfile
+numpy<2.0
+scipy
+pydantic
